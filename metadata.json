@@ -1,0 +1,6 @@
+{
+  "name": "LivrExpress Dakar",
+  "description": "LivrExpress est le service de livraison rapide, fiable et sécurisé à Dakar. Commandez en un clic et suivez vos colis en temps réel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
