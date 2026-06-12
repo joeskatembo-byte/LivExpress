@@ -42,8 +42,35 @@ import {
   type Neighborhood,
   type PackageType
 } from './data';
+import {
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  Tooltip as ChartTooltip,
+  CartesianGrid
+} from 'recharts';
+
+const DAKAR_DELIVERY_STATS = [
+  { date: '01 Juin', volume: 1450, eta: 42, rate: 97.4 },
+  { date: '02 Juin', volume: 1590, eta: 40, rate: 98.1 },
+  { date: '03 Juin', volume: 1720, eta: 38, rate: 98.5 },
+  { date: '04 Juin', volume: 1680, eta: 37, rate: 98.6 },
+  { date: '05 Juin', volume: 1890, eta: 35, rate: 99.0 },
+  { date: '06 Juin', volume: 2040, eta: 33, rate: 99.2 },
+  { date: '07 Juin', volume: 2150, eta: 32, rate: 99.3 },
+  { date: '08 Juin', volume: 2110, eta: 30, rate: 99.4 },
+  { date: '09 Juin', volume: 2350, eta: 28, rate: 99.6 },
+  { date: '10 Juin', volume: 2490, eta: 27, rate: 99.7 },
+  { date: '11 Juin', volume: 2650, eta: 25, rate: 99.7 },
+  { date: '12 Juin', volume: 2840, eta: 24, rate: 99.8 },
+];
 
 export default function App() {
+  // Active metric for Recharts Trust Chart
+  const [activeChartMetric, setActiveChartMetric] = useState<'volume' | 'eta' | 'rate'>('volume');
+
   // Mobile menu state
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -378,9 +405,15 @@ export default function App() {
             </button>
             <button 
               onClick={() => scrollTo('suivi')} 
-              className="text-sm font-semibold text-blue-600 hover:text-blue-700 transition-colors flex items-center gap-1 bg-blue-50 px-2.5 py-1 rounded-lg"
+              title="Suivi en temps réel"
+              className="relative p-2 text-blue-600 hover:text-blue-700 bg-blue-100/60 hover:bg-blue-100 rounded-xl transition-all flex items-center justify-center group"
             >
-              🛰️ Suivi en direct
+              <Navigation className="w-4.5 h-4.5 rotate-45 text-blue-600 animate-pulse" />
+              <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-emerald-500 rounded-full border-2 border-white animate-ping" />
+              <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-emerald-500 rounded-full border-2 border-white" />
+              <span className="absolute opacity-0 scale-95 group-hover:opacity-100 group-hover:scale-100 transition-all duration-200 bg-slate-900 text-white text-[10.5px] font-bold px-2.5 py-1.5 rounded-lg -bottom-11 whitespace-nowrap shadow-lg z-50 pointer-events-none font-sans">
+                🛰️ Suivi en temps réel
+              </span>
             </button>
             <button 
               onClick={() => scrollTo('tarifs')} 
@@ -1601,12 +1634,18 @@ export default function App() {
 
                 {/* Profile card footer */}
                 <div className="pt-6 border-t border-slate-200 mt-6 flex items-center gap-4">
-                  <img
-                    src={t.image}
-                    alt={t.name}
-                    className="w-12 h-12 rounded-full object-cover border border-blue-100 shadow-sm"
-                    referrerPolicy="no-referrer"
-                  />
+                  <div className={`w-12 h-12 rounded-full flex items-center justify-center font-display font-extrabold text-xs tracking-wider border relative shadow-sm shrink-0 select-none ${
+                    t.id === '1' ? 'bg-gradient-to-tr from-indigo-100 to-purple-100 text-indigo-700 border-indigo-200/50' :
+                    t.id === '2' ? 'bg-gradient-to-tr from-blue-100 to-cyan-100 text-blue-700 border-blue-200/50' :
+                    'bg-gradient-to-tr from-emerald-100 to-teal-50 text-emerald-700 border-emerald-200/50'
+                  }`}>
+                    {t.name.split(' ').map(n => n[0]).join('').toUpperCase()}
+                    <span className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border border-white ${
+                      t.id === '1' ? 'bg-indigo-500' :
+                      t.id === '2' ? 'bg-blue-500' :
+                      'bg-emerald-500'
+                    }`} />
+                  </div>
                   <div>
                     <span className="block font-bold text-slate-950 text-sm">{t.name}</span>
                     <span className="block text-slate-500 text-xs">
@@ -1616,6 +1655,150 @@ export default function App() {
                 </div>
               </div>
             ))}
+          </div>
+
+          {/* TRAFFIC & TRUST STATS CHART (RECHARTS) */}
+          <div className="mt-16 bg-white rounded-3xl border border-slate-200/80 shadow-xl overflow-hidden max-w-5xl mx-auto">
+            <div className="p-6 sm:p-10 bg-slate-900 text-white flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+              <div className="space-y-1.5">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-400/20 text-[10px] font-mono uppercase tracking-wider font-bold">
+                  📊 Performance & Croissance Dakar
+                </div>
+                <h3 className="font-display text-xl sm:text-2xl font-bold tracking-tight">
+                  Indice de Fiabilité & Volume d'Expédition
+                </h3>
+                <p className="text-slate-400 text-xs sm:text-xs max-w-xl leading-relaxed">
+                  Consultez en direct les données consolidées de nos équipes sur le terrain à Dakar.
+                </p>
+              </div>
+
+              {/* Selector buttons inside header */}
+              <div className="flex flex-wrap gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setActiveChartMetric('volume')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                    activeChartMetric === 'volume'
+                      ? 'bg-blue-600 text-white shadow-md shadow-blue-650/15'
+                      : 'bg-slate-800 text-slate-300 hover:bg-slate-750'
+                  }`}
+                >
+                  🛵 Volume d'envois
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveChartMetric('eta')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                    activeChartMetric === 'eta'
+                      ? 'bg-blue-600 text-white shadow-md shadow-blue-650/15'
+                      : 'bg-slate-800 text-slate-300 hover:bg-slate-750'
+                  }`}
+                >
+                  ⚡ Délai (Minutes)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveChartMetric('rate')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                    activeChartMetric === 'rate'
+                      ? 'bg-blue-600 text-white shadow-md shadow-blue-650/15'
+                      : 'bg-slate-800 text-slate-300 hover:bg-slate-750'
+                  }`}
+                >
+                  🛡️ Succès (%)
+                </button>
+              </div>
+            </div>
+
+            {/* Metric Display Bar */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 border-b border-slate-150 bg-slate-50/50">
+              <div className="p-6 border-r border-slate-150 text-left space-y-1">
+                <span className="text-[10px] text-slate-500 font-bold block uppercase tracking-wider">Volume de pointe actuel</span>
+                <div className="text-xl sm:text-2xl font-extrabold text-slate-900 font-display">
+                  2 840 <span className="text-xs font-semibold text-blue-600 uppercase">colis / jour</span>
+                </div>
+                <span className="text-[10px] text-emerald-600 font-bold flex items-center gap-1 font-mono">
+                  ▲ +95.8% (vs 01 Juin)
+                </span>
+              </div>
+
+              <div className="p-6 border-r border-slate-150 text-left space-y-1">
+                <span className="text-[10px] text-slate-500 font-bold block uppercase tracking-wider">Temps Moyen de Livraison</span>
+                <div className="text-xl sm:text-2xl font-extrabold text-slate-900 font-display">
+                  24 <span className="text-xs font-semibold text-blue-600 uppercase">minutes</span>
+                </div>
+                <span className="text-[10px] text-emerald-600 font-bold flex items-center gap-1 font-mono">
+                  ▼ -42.8% plus rapide
+                </span>
+              </div>
+
+              <div className="p-6 text-left space-y-1">
+                <span className="text-[10px] text-slate-500 font-bold block uppercase tracking-wider">Taux de Remise Réussie</span>
+                <div className="text-xl sm:text-2xl font-extrabold text-slate-900 font-display">
+                  99.8 <span className="text-xs font-semibold text-emerald-600 uppercase">% global</span>
+                </div>
+                <span className="text-[10px] text-emerald-600 font-bold flex items-center gap-1 font-mono">
+                  🛡️ Assurance Standard incluse
+                </span>
+              </div>
+            </div>
+
+            {/* Recharts Area Container */}
+            <div className="p-4 sm:p-8 bg-white h-[280px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart
+                  data={DAKAR_DELIVERY_STATS}
+                  margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
+                >
+                  <defs>
+                    <linearGradient id="colorMetric" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor={activeChartMetric === 'eta' ? '#ec4899' : activeChartMetric === 'rate' ? '#10b981' : '#2563eb'} stopOpacity={0.25}/>
+                      <stop offset="95%" stopColor={activeChartMetric === 'eta' ? '#ec4899' : activeChartMetric === 'rate' ? '#10b981' : '#2563eb'} stopOpacity={0}/>
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                  <XAxis 
+                    dataKey="date" 
+                    tickLine={false} 
+                    axisLine={false}
+                    tick={{ fill: '#64748b', fontSize: 10, fontWeight: 'medium' }} 
+                  />
+                  <YAxis 
+                    tickLine={false} 
+                    axisLine={false}
+                    tick={{ fill: '#64748b', fontSize: 10 }}
+                    domain={activeChartMetric === 'rate' ? [95, 100.5] : ['auto', 'auto']}
+                  />
+                  <ChartTooltip 
+                    contentStyle={{ 
+                      backgroundColor: '#0f172a', 
+                      borderRadius: '12px', 
+                      color: '#ffffff',
+                      border: 'none',
+                      fontSize: '11px',
+                      fontWeight: 'bold',
+                      boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)'
+                    }}
+                    labelStyle={{ color: '#94a3b8', fontSize: '9px' }}
+                  />
+                  <Area 
+                    type="monotone" 
+                    dataKey={
+                      activeChartMetric === 'volume' ? 'volume' : 
+                      activeChartMetric === 'eta' ? 'eta' : 'rate'
+                    } 
+                    name={
+                      activeChartMetric === 'volume' ? 'Volume (Colis/jour)' : 
+                      activeChartMetric === 'eta' ? 'Temps (Minutes)' : 'Taux Success (%)'
+                    }
+                    stroke={activeChartMetric === 'eta' ? '#ec4899' : activeChartMetric === 'rate' ? '#10b981' : '#2563eb'} 
+                    strokeWidth={2.5}
+                    fillOpacity={1} 
+                    fill="url(#colorMetric)" 
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
           </div>
 
           {/* Partner support info banner */}
