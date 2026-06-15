@@ -1,0 +1,39 @@
+{
+  "entities": {
+    "Delivery": {
+      "title": "Delivery",
+      "description": "Represents a package delivery order in Dakar",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique delivery order ID eg: LX-4823-DKR" },
+        "sender_name": { "type": "string", "description": "Name of the sender" },
+        "sender_phone": { "type": "string", "description": "Phone number of the sender" },
+        "receiver_name": { "type": "string", "description": "Name of the package recipient" },
+        "receiver_phone": { "type": "string", "description": "Phone number of the recipient" },
+        "package_name": { "type": "string", "description": "Brief description of contents" },
+        "package_type": { "type": "string", "description": "Type of delivery package eg: express" },
+        "source_neighborhood": { "type": "string", "description": "Dakar pickup neighborhood code" },
+        "destination_neighborhood": { "type": "string", "description": "Dakar destination neighborhood code" },
+        "pickup_address": { "type": "string", "description": "Detailed source address" },
+        "delivery_address": { "type": "string", "description": "Detailed destination address" },
+        "payment_method": { "type": "string", "description": "Payment type eg: cash, orange-money, wave" },
+        "cost": { "type": "number", "description": "Calculated total delivery cost in FCFA" },
+        "time_estimate": { "type": "string", "description": "Estimated timeframe in minutes" },
+        "status": { "type": "string", "enum": ["Collecte", "Transit", "Livré"], "description": "Current tracking status" },
+        "progress": { "type": "number", "description": "Percentage delivery progress (0-100)" },
+        "agent_name": { "type": "string", "description": "Assigned courier name" },
+        "agent_phone": { "type": "string", "description": "Assigned courier contact number" },
+        "agent_vehicle": { "type": "string", "description": "Assigned courier vehicle details" },
+        "current_location": { "type": "string", "description": "Last scanned location for GPS" },
+        "created_at": { "type": "string", "format": "date-time", "description": "ISO timestamp when created" }
+      },
+      "required": ["id", "sender_name", "sender_phone", "receiver_name", "receiver_phone", "package_name", "package_type", "source_neighborhood", "destination_neighborhood", "cost", "time_estimate"]
+    }
+  },
+  "firestore": {
+    "deliveries/{deliveryId}": {
+      "schema": "Delivery",
+      "description": "All shipments and courier routes registered on LivrExpress"
+    }
+  }
+}

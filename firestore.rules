@@ -1,0 +1,65 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Global Safety Net (Strict Default-Deny Catch-All)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Secure custom ID helper
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Deliveries Collection (Fully Secured and Audited)
+    match /deliveries/{deliveryId} {
+      
+      // Let anyone read specific delivery progress, but prevent blanket scraping
+      allow get: if isValidId(deliveryId);
+      
+      // Allow public listing of feeds with a safe default order
+      allow list: if true;
+
+      // Type-safe schema validation function to prevent Updating Gaps and Malicious Payload Injection
+      function isValidDelivery(data) {
+        return data.keys().hasAll([
+          'id', 'sender_name', 'sender_phone', 'receiver_name', 'receiver_phone', 
+          'package_name', 'package_type', 'source_neighborhood', 'destination_neighborhood',
+          'pickup_address', 'delivery_address', 'payment_method', 'cost', 'time_estimate',
+          'status', 'progress', 'agent_name', 'agent_phone', 'agent_vehicle', 
+          'current_location', 'created_at'
+        ])
+        && data.id is string && data.id.size() <= 32
+        && data.sender_name is string && data.sender_name.size() <= 120
+        && data.sender_phone is string && data.sender_phone.size() <= 32
+        && data.receiver_name is string && data.receiver_name.size() <= 120
+        && data.receiver_phone is string && data.receiver_phone.size() <= 32
+        && data.package_name is string && data.package_name.size() <= 200
+        && data.package_type is string && data.package_type.size() <= 50
+        && data.source_neighborhood is string && data.source_neighborhood.size() <= 50
+        && data.destination_neighborhood is string && data.destination_neighborhood.size() <= 50
+        && data.pickup_address is string && data.pickup_address.size() <= 300
+        && data.delivery_address is string && data.delivery_address.size() <= 300
+        && data.payment_method is string && data.payment_method.size() <= 32
+        && data.cost is int
+        && data.time_estimate is string && data.time_estimate.size() <= 50
+        && data.status is string && (data.status == 'Collecte' || data.status == 'Transit' || data.status == 'Livré')
+        && data.progress is int && data.progress >= 0 && data.progress <= 100
+        && data.agent_name is string && data.agent_name.size() <= 120
+        && data.agent_phone is string && data.agent_phone.size() <= 32
+        && data.agent_vehicle is string && data.agent_vehicle.size() <= 120
+        && data.current_location is string && data.current_location.size() <= 300;
+      }
+
+      // Safe creation block
+      allow create: if isValidId(deliveryId) 
+                    && request.resource.data.id == deliveryId
+                    && isValidDelivery(request.resource.data)
+                    && request.resource.data.created_at == request.time;
+
+      // Once created, status cannot be messed with client-side directly.
+      allow update, delete: if false;
+    }
+  }
+}

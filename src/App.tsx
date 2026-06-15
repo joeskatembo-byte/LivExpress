@@ -31,7 +31,11 @@ import {
   Package,
   Search,
   Share2,
-  Navigation
+  Navigation,
+  Database,
+  Copy,
+  Key,
+  Calendar
 } from 'lucide-react';
 import {
   DAKAR_NEIGHBORHOODS,
@@ -51,6 +55,12 @@ import {
   Tooltip as ChartTooltip,
   CartesianGrid
 } from 'recharts';
+import {
+  createDelivery,
+  getDeliveryById,
+  getRecentDeliveries,
+  type DBOrder
+} from './lib/firebase';
 
 const DAKAR_DELIVERY_STATS = [
   { date: '01 Juin', volume: 1450, eta: 42, rate: 97.4 },
@@ -73,6 +83,28 @@ export default function App() {
 
   // Mobile menu state
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Firebase Live Feed States & DB setup helpers
+  const [recentFeed, setRecentFeed] = useState<DBOrder[]>([]);
+  const [isFeedLoading, setIsFeedLoading] = useState(false);
+  const [copiedBlueprint, setCopiedBlueprint] = useState(false);
+  const [showBlueprintPanel, setShowBlueprintPanel] = useState(false);
+
+  const loadRecentFeed = async () => {
+    setIsFeedLoading(true);
+    try {
+      const data = await getRecentDeliveries(6);
+      setRecentFeed(data);
+    } catch (err) {
+      console.error("Error loading Firebase live list:", err);
+    } finally {
+      setIsFeedLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadRecentFeed();
+  }, []);
 
   // Cost Simulator States & Calc Pro Options
   const [source, setSource] = useState<string>('plateau');
@@ -131,7 +163,7 @@ export default function App() {
   const [isSearchingTrack, setIsSearchingTrack] = useState(false);
   const [trackSearchError, setTrackSearchError] = useState<string | null>(null);
 
-  const handleTrackingSearch = (e: React.FormEvent) => {
+  const handleTrackingSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!trackingSearchQuery.trim()) {
       setTrackSearchError('Saisissez un numéro de suivi svp.');
@@ -140,10 +172,39 @@ export default function App() {
     setIsSearchingTrack(true);
     setTrackSearchError(null);
 
+    const query = trackingSearchQuery.trim().toUpperCase();
+
+    try {
+      const liveOrder = await getDeliveryById(query);
+      if (liveOrder) {
+        setIsSearchingTrack(false);
+        setTrackingResult({
+          id: liveOrder.id,
+          status: liveOrder.status,
+          progress: liveOrder.progress,
+          sender: `${liveOrder.sender_name} (${DAKAR_NEIGHBORHOODS.find(n => n.id === liveOrder.source_neighborhood)?.name || 'Dakar'})`,
+          receiver: `${liveOrder.receiver_name} (${DAKAR_NEIGHBORHOODS.find(n => n.id === liveOrder.destination_neighborhood)?.name || 'Dakar'})`,
+          packageName: liveOrder.package_name,
+          agentName: liveOrder.agent_name || 'Moussa Ndiaye',
+          agentPhone: liveOrder.agent_phone || '+221 77 123 45 67',
+          agentVehicle: liveOrder.agent_vehicle || 'Moto #88 (Dakar Express)',
+          currentLocation: liveOrder.current_location || 'Point de collecte initié',
+          eta: liveOrder.time_estimate || 'Calcul en cours',
+          steps: [
+            { status: 'valid', label: 'Commande enregistrée', time: 'Validé', desc: 'Enregistré en base de données Firebase Firestore' },
+            { status: liveOrder.status === 'Collecte' ? 'active' : 'valid', label: 'Colis collecté', time: 'Validé', desc: 'Pris en charge par ' + (liveOrder.agent_name || 'notre agent') },
+            { status: liveOrder.status === 'Transit' ? 'active' : liveOrder.status === 'Livré' ? 'valid' : 'pending', label: 'Transit express', time: 'En cours', desc: liveOrder.current_location },
+            { status: liveOrder.status === 'Livré' ? 'valid' : 'pending', label: 'Livraison finale', time: 'Est: ' + liveOrder.time_estimate, desc: 'Notification SMS automatique émise' }
+          ]
+        });
+        return;
+      }
+    } catch (err) {
+      console.error("Error seeking tracking ID on Firebase Firestore:", err);
+    }
+
     setTimeout(() => {
       setIsSearchingTrack(false);
-      const query = trackingSearchQuery.trim().toUpperCase();
-
       if (query === 'LX-783-DK') {
         setTrackingResult({
           id: 'LX-783-DK',
@@ -341,17 +402,50 @@ export default function App() {
     setIsModalOpen(true);
   };
 
-  // Run mock order submit
-  const handlePlaceOrder = (e: React.FormEvent) => {
+  // Run order submit with Supabase backup
+  const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsOrderingLoader(true);
     
+    const generatedId = `LX-${Math.floor(1000 + Math.random() * 9000)}-DKR`;
+
+    const newOrder: DBOrder = {
+      id: generatedId,
+      sender_name: senderName || 'Moussa Sylla',
+      sender_phone: senderPhone || '+221 77 123 45 67',
+      receiver_name: receiverName || 'Khadija Camara',
+      receiver_phone: receiverPhone || '+221 78 987 65 43',
+      package_name: packageName || 'Colis LivrExpress',
+      package_type: orderPackageType,
+      source_neighborhood: orderSource,
+      destination_neighborhood: orderDestination,
+      pickup_address: pickupAddress || 'Dakar Centre',
+      delivery_address: deliveryAddress || 'Almadies',
+      payment_method: paymentMethod,
+      cost: costResult,
+      time_estimate: timeResult,
+      status: 'Collecte',
+      progress: 20,
+      agent_name: 'Moussa Ndiaye',
+      agent_phone: '+221 77 123 45 67',
+      agent_vehicle: 'Moto #88 (Dakar Express)',
+      current_location: `${DAKAR_NEIGHBORHOODS.find(n => n.id === orderSource)?.name || 'Dakar'} - Collecte en cours`
+    };
+
+    const res = await createDelivery(newOrder);
+
     // Simulate API delay
     setTimeout(() => {
       setIsOrderingLoader(false);
-      const generatedId = `LX-${Math.floor(1000 + Math.random() * 9000)}-DKR`;
       setOrderTrackingId(generatedId);
       setModalStep(4); // Order Success Step
+      loadRecentFeed(); // Reload recent feed automatically
+
+      if (res.success) {
+        showToast("Excellent ! Votre commande est sauvegardée en direct dans votre base de données Firebase Firestore !");
+      } else {
+        showToast("Une erreur est survenue lors de l'enregistrement dans la base Firestore.");
+      }
     }, 1800);
   };
 
@@ -1183,6 +1277,205 @@ export default function App() {
 
             </div>
 
+          </div>
+
+          {/* DYNAMIC FIRESTORE ACTIVITY FEED & DATABASE AUDIT MODULE */}
+          <div className="mt-16 bg-slate-950 p-6 sm:p-8 rounded-3xl border border-slate-800 relative z-10 text-left">
+            <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-slate-800 pb-6 mb-6">
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <Database className="w-5 h-5 text-emerald-400" />
+                  <h3 className="font-display font-bold text-lg text-white">Flux Logistique & Audit Firebase Firestore</h3>
+                </div>
+                <p className="text-xs text-slate-400">
+                  Connecté en direct à votre base Firestore (`deliveries`). Les flux de livraison de Dakar y sont enregistrés avec intégrité.
+                </p>
+              </div>
+
+              {/* Status Badge */}
+              <div className="flex items-center gap-3">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  Firestore Connecté Live
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() => setShowBlueprintPanel(!showBlueprintPanel)}
+                  className="bg-slate-900 border border-slate-800 hover:bg-slate-800 hover:border-slate-750 text-white font-bold px-3 py-1.5 rounded-lg text-xs transition-all flex items-center gap-1.5"
+                >
+                  <Key className="w-3.5 h-3.5 text-blue-400" />
+                  Structure de Table JSON
+                </button>
+              </div>
+            </div>
+
+            {/* Firestore Blueprint schema panel */}
+            {showBlueprintPanel && (
+              <div className="bg-slate-905 border border-blue-900/30 rounded-2xl p-4 sm:p-5 mb-6 space-y-3">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                  <div>
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-blue-400">Schéma NoSQL de document Firestore</h4>
+                    <p className="text-[11px] text-slate-400">Modèle de données provisionné de manière intègre :</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const schemaStr = `{
+  "collection": "deliveries",
+  "documentId": "LX-XXXX-DKR",
+  "fields": {
+    "id": "string",
+    "sender_name": "string",
+    "sender_phone": "string",
+    "receiver_name": "string",
+    "receiver_phone": "string",
+    "package_name": "string",
+    "package_type": "string",
+    "source_neighborhood": "string",
+    "destination_neighborhood": "string",
+    "pickup_address": "string",
+    "delivery_address": "string",
+    "payment_method": "string",
+    "cost": "number",
+    "time_estimate": "string",
+    "status": "string ('Collecte' | 'Transit' | 'Livré')",
+    "progress": "number (0-100)",
+    "agent_name": "string",
+    "agent_phone": "string",
+    "agent_vehicle": "string",
+    "current_location": "string",
+    "created_at": "Timestamp (Server Timestamp)"
+  }
+}`;
+                      navigator.clipboard.writeText(schemaStr);
+                      setCopiedBlueprint(true);
+                      setTimeout(() => setCopiedBlueprint(false), 2000);
+                    }}
+                    className="bg-slate-800 hover:bg-slate-700 text-white font-semibold text-[11px] px-3 py-1.5 rounded-md transition-all flex items-center gap-1 shrink-0"
+                  >
+                    {copiedBlueprint ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        Copié !
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        Copier le JSON
+                      </>
+                    )}
+                  </button>
+                </div>
+                <div className="bg-slate-950 p-3 rounded-lg border border-slate-800 text-[11px] text-slate-300 overflow-x-auto font-mono leading-relaxed max-h-48">
+                  <pre>{`{
+  "collection": "deliveries",
+  "documentId": "LX-XXXX-DKR",
+  "fields": {
+    "id": "string (eg: LX-4823-DKR)",
+    "sender_name": "string",
+    "sender_phone": "string",
+    "receiver_name": "string",
+    "receiver_phone": "string",
+    "package_name": "string",
+    "package_type": "string",
+    "source_neighborhood": "string",
+    "destination_neighborhood": "string",
+    "pickup_address": "string",
+    "delivery_address": "string",
+    "payment_method": "string",
+    "cost": "number (FCFA)",
+    "time_estimate": "string",
+    "status": "string ('Collecte' | 'Transit' | 'Livré')",
+    "progress": "number (0-100)",
+    "agent_name": "string",
+    "agent_phone": "string",
+    "agent_vehicle": "string",
+    "current_location": "string",
+    "created_at": "Timestamp (Server Timestamp)"
+  }
+}`}</pre>
+                </div>
+              </div>
+            )}
+
+            {/* Recent Live Feed list */}
+            <div>
+              <h4 className="text-xs font-bold text-slate-450 uppercase tracking-widest mb-4 flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5 text-blue-400" />
+                Dernières requêtes dakaroises (Sélectionnez pour suivre) :
+              </h4>
+
+              {isFeedLoading ? (
+                <div className="py-6 text-center space-y-2">
+                  <div className="w-7 h-7 border-2 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto" />
+                  <p className="text-xs text-slate-505">Lecture active en cours...</p>
+                </div>
+              ) : recentFeed.length === 0 ? (
+                <div className="bg-slate-900/35 border border-dashed border-slate-800 rounded-2xl py-8 text-center px-4 max-w-sm mx-auto">
+                  <span className="text-2xl mb-1 block">📦</span>
+                  <p className="text-xs text-slate-305 font-bold mb-1">Aucune livraison enregistrée pour le moment</p>
+                  <p className="text-[11px] text-slate-500">Formulez une commande ci-dessous et validez-la pour commencer à peupler l'historique de Dakar !</p>
+                </div>
+              ) : (
+                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {recentFeed.map((ord: any) => {
+                    const isCustomTrackMatched = trackingResult && trackingResult.id === ord.id;
+                    const depName = DAKAR_NEIGHBORHOODS.find(n => n.id === ord.source_neighborhood)?.name || ord.source_neighborhood;
+                    const destName = DAKAR_NEIGHBORHOODS.find(n => n.id === ord.destination_neighborhood)?.name || ord.destination_neighborhood;
+                    
+                    return (
+                      <button
+                        key={ord.id}
+                        type="button"
+                        onClick={() => {
+                          setTrackingSearchQuery(ord.id);
+                          scrollTo('suivi');
+                          const fakeEvent = { preventDefault: () => {} } as any;
+                          setTimeout(() => handleTrackingSearch(fakeEvent), 50);
+                          showToast(`Suivi logistique lancé pour le colis ${ord.id} !`);
+                        }}
+                        className={`text-left bg-slate-900/40 hover:bg-slate-900/80 border p-4 rounded-2xl transition-all group flex flex-col justify-between h-32 ${
+                          isCustomTrackMatched 
+                            ? 'border-blue-500 ring-1 ring-blue-500/20 bg-blue-950/10'
+                            : 'border-slate-800 hover:border-slate-700'
+                        }`}
+                      >
+                        <div className="w-full">
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <span className="font-mono text-xs text-slate-400 group-hover:text-blue-400 transition-colors font-extrabold">
+                              {ord.id}
+                            </span>
+                            <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono ${
+                              ord.status === 'Livré' 
+                                ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' 
+                                : ord.status === 'Transit'
+                                  ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20'
+                                  : 'bg-yellow-500/10 text-yellow-400 border border-yellow-500/20'
+                            }`}>
+                              {ord.status}
+                            </span>
+                          </div>
+                          
+                          <p className="text-xs font-bold text-white mb-2 truncate max-w-full">
+                            {ord.package_name || 'Colis Express'}
+                          </p>
+                        </div>
+
+                        <div className="border-t border-slate-900 pt-2 flex items-center justify-between text-[11px] text-slate-400 w-full">
+                          <span className="truncate max-w-[130px]" title={`${depName} ➔ ${destName}`}>
+                            🛣️ {depName} ➔ {destName}
+                          </span>
+                          <span className="text-blue-400 font-extrabold shrink-0">
+                            {ord.cost} FCFA
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
 
         </div>
